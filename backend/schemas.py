@@ -101,3 +101,54 @@ class HealthResponse(BaseModel):
     model_loaded: bool = Field(
         ..., description="True if the ML model artifact is loaded and ready for inference."
     )
+
+
+class FeedbackRequest(BaseModel):
+    """User feedback payload on a model credibility prediction."""
+
+    predictedVerdict: Literal["REAL", "FAKE"] = Field(
+        ..., description="The verdict originally returned by the model."
+    )
+    userFeedback: Literal["AGREE", "DISAGREE"] = Field(
+        ..., description="Whether the user agrees or disagrees with the verdict."
+    )
+    comment: str | None = Field(
+        default=None,
+        max_length=1000,
+        description="Optional user explanation or note (up to 1,000 characters).",
+    )
+    url: str | None = Field(
+        default=None,
+        description="Optional source URL of the analyzed article.",
+    )
+    text: str | None = Field(
+        default=None,
+        max_length=MAX_TEXT_LENGTH,
+        description=f"Optional article text snippet/body (up to {MAX_TEXT_LENGTH} characters).",
+    )
+    confidence: float | None = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description="Optional model confidence score in [0.0, 1.0].",
+    )
+
+    @model_validator(mode="after")
+    def normalize_optional_strings(self) -> FeedbackRequest:
+        """Trim optional text fields and convert whitespace-only values to None."""
+        for field_name in ("comment", "url", "text"):
+            value = getattr(self, field_name)
+            if value is not None:
+                stripped = value.strip()
+                setattr(self, field_name, stripped if stripped else None)
+        return self
+
+
+class FeedbackResponse(BaseModel):
+    """Confirmation payload returned after persisting user feedback."""
+
+    id: str = Field(..., description="Unique UUID4 identifier for the feedback entry.")
+    status: Literal["recorded"] = Field(
+        default="recorded", description="Persistence status indicator."
+    )
+    timestamp: str = Field(..., description="ISO-8601 UTC timestamp when recorded.")

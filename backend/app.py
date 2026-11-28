@@ -5,8 +5,15 @@ from __future__ import annotations
 from fastapi import FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 
+from backend.feedback import record_feedback
 from backend.predictor import ModelNotLoadedError, load_model, predict_credibility
-from backend.schemas import HealthResponse, PredictionRequest, PredictionResponse
+from backend.schemas import (
+    FeedbackRequest,
+    FeedbackResponse,
+    HealthResponse,
+    PredictionRequest,
+    PredictionResponse,
+)
 from backend.scraper import (
     EmptyArticleError,
     InvalidURLError,
@@ -110,3 +117,13 @@ def predict_news(payload: PredictionRequest) -> PredictionResponse:
         text=returned_text,
         highlights=prediction.get("highlights", []),
     )
+
+
+@app.post(
+    "/api/feedback",
+    response_model=FeedbackResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def submit_feedback(payload: FeedbackRequest) -> FeedbackResponse:
+    """Record user agreement or disagreement feedback for future model improvement."""
+    return record_feedback(payload)
