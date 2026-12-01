@@ -41,7 +41,7 @@ Each feature uses a `AAA-number` identifier where `AAA` denotes the architectura
 | **[MLP-03](#mlp-03--feature-weight-explainability--word-highlighting-engine)** | Feature Weight Explainability & Word Highlighting Engine | Alin | Milestone 4 | **Done** | `MLP-01`, `MLP-02` |
 | **[SCR-01](#scr-01--news-article-url-scraper)** | News Article URL Scraper (`BeautifulSoup`) | Carina | Milestone 3 | **Done** | *None* |
 | **[API-01](#api-01--credibility-prediction--url-analysis-api-endpoints)** | Credibility Prediction & URL Analysis API Endpoints | Carina | Milestone 3 & 4 | **Done** | `SCR-01`, `MLP-02`, `MLP-03` |
-| **[API-02](#api-02--user-feedback-loop-api--persistence)** | User Feedback Loop API & Persistence | Carina | Milestone 4 | Planned | `API-01` |
+| **[API-02](#api-02--user-feedback-loop-api--persistence)** | User Feedback Loop API & Persistence | Carina | Milestone 4 | **Done** | `API-01` |
 | **[WEB-01](#web-01--news-submission-interface-text--url-modes)** | News Submission Interface (Text & URL Modes) | Alin | Milestone 2 | **Done** | *None* |
 | **[WEB-02](#web-02--credibility-verdict--confidence-score-visualization)** | Credibility Verdict & Confidence Score Visualization | Carina | Milestone 4 | **Done** | `WEB-01` |
 | **[WEB-03](#web-03--explainable-word-highlighting-view)** | Explainable Word Highlighting View | Alin | Milestone 4 | **Done** | `WEB-02` |
@@ -330,9 +330,9 @@ flowchart TD
    - Validate request body, persist record via `backend/feedback.py`, and return `201 Created` with `FeedbackResponse`.
 
 #### Acceptance Criteria
-- [ ] `POST /api/feedback` stores structured JSONL entries with UUID and UTC timestamp in `data/feedback.jsonl`.
-- [ ] Rejects invalid `predictedVerdict` or `userFeedback` values with `422`.
-- [ ] Concurrent feedback submissions write cleanly without corrupting JSONL lines.
+- [x] `POST /api/feedback` stores structured JSONL entries with UUID and UTC timestamp in `data/feedback.jsonl`.
+- [x] Rejects invalid `predictedVerdict` or `userFeedback` values with `422`.
+- [x] Concurrent feedback submissions write cleanly without corrupting JSONL lines.
 
 ---
 
