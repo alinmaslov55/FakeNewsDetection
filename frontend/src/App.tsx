@@ -1,11 +1,18 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ShieldCheck, Sparkles } from 'lucide-react'
+import { FeedbackWidget } from './components/FeedbackWidget'
 import { HighlightedArticleView } from './components/HighlightedArticleView'
 import { NewsInputForm } from './components/NewsInputForm'
 import { PredictionResultCard } from './components/PredictionResultCard'
-import type { HighlightToken, PredictionRequest, PredictionResponse } from './types'
+import type {
+  FeedbackRequest,
+  HighlightToken,
+  PredictionRequest,
+  PredictionResponse,
+} from './types'
 
 interface PreviewPredictionState {
+  id: number
   result: PredictionResponse
   sourceUrl?: string
 }
@@ -40,12 +47,14 @@ function extractPreviewHighlights(
 }
 
 function buildSimulatedPrediction(
-  payload: PredictionRequest
+  payload: PredictionRequest,
+  id: number
 ): PreviewPredictionState {
   if (payload.url) {
     const simulatedText =
       'The central bank reported on Thursday that benchmark interest rates remain unchanged following quarterly inflation data released by the national statistics bureau.'
     return {
+      id,
       sourceUrl: payload.url,
       result: {
         verdict: 'REAL',
@@ -70,6 +79,7 @@ function buildSimulatedPrediction(
   )
 
   return {
+    id,
     result: {
       verdict: isLikelyFake ? 'FAKE' : 'REAL',
       confidence: isLikelyFake ? 0.946 : 0.894,
@@ -82,13 +92,20 @@ function buildSimulatedPrediction(
 export function App() {
   const [prediction, setPrediction] = useState<PreviewPredictionState | null>(null)
   const [isLoading, setIsLoading] = useState(false)
+  const predictionCounterRef = useRef(0)
 
   const handleSubmit = async (payload: PredictionRequest) => {
     setIsLoading(true)
     // Simulate API delay until INT-01 wires live FastAPI endpoints
     await new Promise((resolve) => setTimeout(resolve, 600))
-    setPrediction(buildSimulatedPrediction(payload))
+    predictionCounterRef.current += 1
+    setPrediction(buildSimulatedPrediction(payload, predictionCounterRef.current))
     setIsLoading(false)
+  }
+
+  const handleFeedbackSubmit = async (_payload: FeedbackRequest) => {
+    // Simulate POST /api/feedback delay until INT-01 wires live FastAPI endpoints
+    await new Promise((resolve) => setTimeout(resolve, 400))
   }
 
   const handleClear = () => {
@@ -116,7 +133,7 @@ export function App() {
           <div className="flex items-center gap-2">
             <span className="text-xs px-2.5 py-1 bg-emerald-50 text-emerald-700 font-medium rounded-full border border-emerald-200 flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              WEB-03 Ready
+              WEB-04 Ready
             </span>
           </div>
         </div>
@@ -157,6 +174,11 @@ export function App() {
               text={prediction.result.text}
               highlights={prediction.result.highlights}
               verdict={prediction.result.verdict}
+            />
+            <FeedbackWidget
+              predictedVerdict={prediction.result.verdict}
+              onSubmitFeedback={handleFeedbackSubmit}
+              resetKey={prediction.id}
             />
           </div>
         )}
