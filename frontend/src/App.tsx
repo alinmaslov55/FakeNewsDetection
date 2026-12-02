@@ -1,122 +1,167 @@
-import { useRef, useState } from 'react'
-import { ShieldCheck, Sparkles } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { AlertCircle, RefreshCw, ShieldCheck, Sparkles, X } from 'lucide-react'
 import { FeedbackWidget } from './components/FeedbackWidget'
 import { HighlightedArticleView } from './components/HighlightedArticleView'
 import { NewsInputForm } from './components/NewsInputForm'
 import { PredictionResultCard } from './components/PredictionResultCard'
-import type {
-  FeedbackRequest,
-  HighlightToken,
-  PredictionRequest,
-  PredictionResponse,
-} from './types'
+import { ApiError, analyzeNews, checkHealth, submitFeedback } from './services/api'
+import type { FeedbackRequest, PredictionRequest, PredictionResponse } from './types'
 
-interface PreviewPredictionState {
+interface PredictionState {
   id: number
   result: PredictionResponse
   sourceUrl?: string
 }
 
-const SENSATIONAL_CUES =
-  /\b(shocking|miracle|elites|leaked video|big pharma|deleted|secret)\b|!{2,}/i
+type BackendHealthStatus = 'checking' | 'ready' | 'degraded' | 'offline'
 
-const PREVIEW_FAKE_TERMS: HighlightToken[] = [
-  { word: 'shocking', weight: 1.0 },
-  { word: 'miracle', weight: 0.86 },
-  { word: 'big pharma', weight: 0.74 },
-  { word: 'leaked video', weight: 0.62 },
-  { word: 'elites', weight: 0.51 },
-  { word: 'deleted', weight: 0.36 },
-  { word: 'secret', weight: 0.28 },
-]
-
-const PREVIEW_REAL_TERMS: HighlightToken[] = [
-  { word: 'International Energy Agency', weight: 1.0 },
-  { word: 'reported', weight: 0.78 },
-  { word: 'renewable energy', weight: 0.64 },
-  { word: 'manufacturing', weight: 0.45 },
-  { word: 'markets', weight: 0.31 },
-]
-
-function extractPreviewHighlights(
-  text: string,
-  candidates: HighlightToken[]
-): HighlightToken[] {
-  const lower = text.toLowerCase()
-  return candidates.filter((item) => lower.includes(item.word.toLowerCase()))
-}
-
-function buildSimulatedPrediction(
-  payload: PredictionRequest,
-  id: number
-): PreviewPredictionState {
-  if (payload.url) {
-    const simulatedText =
-      'The central bank reported on Thursday that benchmark interest rates remain unchanged following quarterly inflation data released by the national statistics bureau.'
-    return {
-      id,
-      sourceUrl: payload.url,
-      result: {
-        verdict: 'REAL',
-        confidence: 0.912,
-        title: 'Extracted News Article Headline (Preview)',
-        text: simulatedText,
-        highlights: [
-          { word: 'central bank', weight: 1.0 },
-          { word: 'reported', weight: 0.76 },
-          { word: 'inflation', weight: 0.54 },
-          { word: 'statistics', weight: 0.34 },
-        ],
-      },
-    }
-  }
-
-  const text = payload.text ?? ''
-  const isLikelyFake = SENSATIONAL_CUES.test(text)
-  const highlights = extractPreviewHighlights(
-    text,
-    isLikelyFake ? PREVIEW_FAKE_TERMS : PREVIEW_REAL_TERMS
-  )
-
-  return {
-    id,
-    result: {
-      verdict: isLikelyFake ? 'FAKE' : 'REAL',
-      confidence: isLikelyFake ? 0.946 : 0.894,
-      text,
-      highlights,
-    },
-  }
+const HEALTH_BADGE_CONFIG: Record<
+  BackendHealthStatus,
+  { label: string; badgeClasses: string; dotClasses: string }
+> = {
+  checking: {
+    label: 'Checking API...',
+    badgeClasses: 'bg-slate-100 text-slate-600 border-slate-200',
+    dotClasses: 'bg-slate-400 animate-pulse',
+  },
+  ready: {
+    label: 'API Online \u2022 Model Ready',
+    badgeClasses: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    dotClasses: 'bg-emerald-500 animate-pulse',
+  },
+  degraded: {
+    label: 'API Online \u2022 Model Not Loaded',
+    badgeClasses: 'bg-amber-50 text-amber-800 border-amber-200',
+    dotClasses: 'bg-amber-500',
+  },
+  offline: {
+    label: 'Backend Offline',
+    badgeClasses: 'bg-rose-50 text-rose-700 border-rose-200',
+    dotClasses: 'bg-rose-500',
+  },
 }
 
 export function App() {
-  const [prediction, setPrediction] = useState<PreviewPredictionState | null>(null)
+  const [prediction, setPrediction] = useState<PredictionState | null>(null)
   const [isLoading, setIsLoading] = useState(false)
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [healthStatus, setHealthStatus] = useState<BackendHealthStatus>('checking')
+
   const predictionCounterRef = useRef(0)
+  const activeRequestControllerRef = useRef<AbortController | null>(null)
+
+  const refreshHealth = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const health = await checkHealth(signal)
+      if (health.status === 'healthy' && health.model_loaded === false) {
+        setHealthStatus('degraded')
+      } else if (health.status === 'healthy') {
+        setHealthStatus('ready')
+      } else {
+        setHealthStatus('degraded')
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return
+      }
+      setHealthStatus('offline')
+    }
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    checkHealth(controller.signal)
+      .then((health) => {
+        if (health.status === 'healthy' && health.model_loaded === false) {
+          setHealthStatus('degraded')
+        } else if (health.status === 'healthy') {
+          setHealthStatus('ready')
+        } else {
+          setHealthStatus('degraded')
+        }
+      })
+      .catch((err) => {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          return
+        }
+        setHealthStatus('offline')
+      })
+
+    return () => {
+      controller.abort()
+      activeRequestControllerRef.current?.abort()
+    }
+  }, [])
 
   const handleSubmit = async (payload: PredictionRequest) => {
-    setIsLoading(true)
-    // Simulate API delay until INT-01 wires live FastAPI endpoints
-    await new Promise((resolve) => setTimeout(resolve, 600))
-    predictionCounterRef.current += 1
-    setPrediction(buildSimulatedPrediction(payload, predictionCounterRef.current))
-    setIsLoading(false)
-  }
+    activeRequestControllerRef.current?.abort()
+    const controller = new AbortController()
+    activeRequestControllerRef.current = controller
 
-  const handleFeedbackSubmit = async (_payload: FeedbackRequest) => {
-    // Simulate POST /api/feedback delay until INT-01 wires live FastAPI endpoints
-    await new Promise((resolve) => setTimeout(resolve, 400))
+    setIsLoading(true)
+    setErrorMessage(null)
+
+    try {
+      const result = await analyzeNews(payload, controller.signal)
+      predictionCounterRef.current += 1
+      setPrediction({
+        id: predictionCounterRef.current,
+        result,
+        sourceUrl: payload.url,
+      })
+      setHealthStatus('ready')
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return
+      }
+
+      if (err instanceof ApiError) {
+        setErrorMessage(err.message)
+        if (err.status === 503) {
+          setHealthStatus('degraded')
+        } else if (err.status === undefined) {
+          setHealthStatus('offline')
+        }
+      } else if (err instanceof Error && err.message) {
+        setErrorMessage(err.message)
+      } else {
+        setErrorMessage('An unexpected error occurred while analyzing the article.')
+      }
+    } finally {
+      if (activeRequestControllerRef.current === controller) {
+        activeRequestControllerRef.current = null
+        setIsLoading(false)
+      }
+    }
   }
 
   const handleClear = () => {
+    activeRequestControllerRef.current?.abort()
+    activeRequestControllerRef.current = null
+    setIsLoading(false)
     setPrediction(null)
+    setErrorMessage(null)
   }
+
+  const handleFeedbackSubmit = async (payload: FeedbackRequest) => {
+    const enrichedPayload: FeedbackRequest = {
+      ...payload,
+      ...(prediction?.sourceUrl ? { url: prediction.sourceUrl } : {}),
+      ...(prediction?.result.text ? { text: prediction.result.text } : {}),
+      ...(typeof prediction?.result.confidence === 'number'
+        ? { confidence: prediction.result.confidence }
+        : {}),
+    }
+    await submitFeedback(enrichedPayload)
+  }
+
+  const healthBadge = HEALTH_BADGE_CONFIG[healthStatus]
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
       {/* Navigation Header */}
       <header className="border-b border-slate-200 bg-white sticky top-0 z-10">
-        <div className="max-w-5xl mx-auto px-4 py-3.5 flex items-center justify-between">
+        <div className="max-w-5xl mx-auto px-4 py-3.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="p-2 bg-blue-600 text-white rounded-xl shadow-xs">
               <ShieldCheck className="w-5 h-5" />
@@ -130,11 +175,23 @@ export function App() {
               </span>
             </div>
           </div>
+
           <div className="flex items-center gap-2">
-            <span className="text-xs px-2.5 py-1 bg-emerald-50 text-emerald-700 font-medium rounded-full border border-emerald-200 flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              WEB-04 Ready
-            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setHealthStatus('checking')
+                void refreshHealth()
+              }}
+              title="Check backend health status"
+              className={`text-xs px-2.5 py-1 font-medium rounded-full border inline-flex items-center gap-1.5 transition-colors cursor-pointer ${healthBadge.badgeClasses}`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${healthBadge.dotClasses}`} />
+              <span>{healthBadge.label}</span>
+              {healthStatus === 'offline' && (
+                <RefreshCw className="w-3 h-3 ml-0.5" aria-hidden="true" />
+              )}
+            </button>
           </div>
         </div>
       </header>
@@ -145,14 +202,14 @@ export function App() {
         <div className="text-center max-w-xl mx-auto mb-8">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-blue-50 text-blue-700 rounded-full text-xs font-semibold mb-3 border border-blue-200/60">
             <Sparkles className="w-3.5 h-3.5 text-blue-600" />
-            Credibility Verdict & Confidence Scoring
+            Credibility Verdict & Explainability
           </div>
           <h1 className="text-2xl sm:text-4xl font-extrabold text-slate-900 tracking-tight mb-3">
             Verify News Credibility
           </h1>
           <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
             Submit a live news article URL or paste paragraph text to evaluate linguistic credibility,
-            detect sensationalist patterns, and inspect model confidence.
+            inspect influential keywords, and review model confidence.
           </p>
         </div>
 
@@ -163,7 +220,26 @@ export function App() {
           isLoading={isLoading}
         />
 
-        {/* Credibility Verdict, Confidence Score & Word Highlighting */}
+        {/* Dismissible Error Alert Banner */}
+        {errorMessage && (
+          <div
+            role="alert"
+            className="w-full max-w-3xl mt-5 bg-rose-50 border border-rose-200 text-rose-900 rounded-2xl px-4 py-3.5 flex items-start gap-3 shadow-xs"
+          >
+            <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="flex-1 text-sm leading-relaxed">{errorMessage}</div>
+            <button
+              type="button"
+              onClick={() => setErrorMessage(null)}
+              aria-label="Dismiss error message"
+              className="p-1 rounded-lg text-rose-500 hover:text-rose-800 hover:bg-rose-100 transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
+        {/* Credibility Verdict, Confidence Score, Word Highlighting & Feedback */}
         {prediction && (
           <div className="w-full flex flex-col items-center gap-6 mt-6">
             <PredictionResultCard

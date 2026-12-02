@@ -24,5 +24,14 @@ export interface FeedbackRequest {
   predictedVerdict: 'REAL' | 'FAKE'
   userFeedback: 'AGREE' | 'DISAGREE'
   comment?: string
+  url?: string
+  text?: string
+  confidence?: number
+}
+
+export interface HealthResponse {
+  status: string
+  version?: string
+  model_loaded?: boolean
 }
 

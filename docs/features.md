@@ -46,7 +46,7 @@ Each feature uses a `AAA-number` identifier where `AAA` denotes the architectura
 | **[WEB-02](#web-02--credibility-verdict--confidence-score-visualization)** | Credibility Verdict & Confidence Score Visualization | Carina | Milestone 4 | **Done** | `WEB-01` |
 | **[WEB-03](#web-03--explainable-word-highlighting-view)** | Explainable Word Highlighting View | Alin | Milestone 4 | **Done** | `WEB-02` |
 | **[WEB-04](#web-04--user-feedback-flag-as-incorrect-ui-flow)** | User Feedback ("Flag as Incorrect") UI Flow | Alin | Milestone 4 | **Done** | `WEB-02` |
-| **[INT-01](#int-01--frontend-api-service--end-to-end-state-integration)** | Frontend API Service & End-to-End State Integration | Person B | Milestone 4 | Planned | `API-01`, `API-02`, `WEB-01`, `WEB-02`, `WEB-03`, `WEB-04` |
+| **[INT-01](#int-01--frontend-api-service--end-to-end-state-integration)** | Frontend API Service & End-to-End State Integration | Alin | Milestone 4 | **Done** | `API-01`, `API-02`, `WEB-01`, `WEB-02`, `WEB-03`, `WEB-04` |
 | **[TST-01](#tst-01--automated-unit-integration--e2e-pipeline-test-suite)** | Automated Unit, Integration & E2E Pipeline Test Suite | Both | Milestone 4 | Planned | `MLP-02`, `MLP-03`, `SCR-01`, `API-01`, `API-02`, `INT-01` |
 
 ---
@@ -443,7 +443,8 @@ flowchart TD
 ---
 
 ### `INT-01` — Frontend API Service & End-to-End State Integration
-- **Owner**: Person B (Full-Stack & Integration)
+- **Status**: Done
+- **Owner**: Alin (Full-Stack & Integration)
 - **Milestone**: Milestone 4 (Assembly & Polish)
 - **Target Paths**: `frontend/src/services/api.ts`, `frontend/src/types/index.ts`, `frontend/src/App.tsx`, `frontend/.env.example`
 - **Depends On**: `API-01`, `API-02`, `WEB-01`, `WEB-02`, `WEB-03`, `WEB-04`
@@ -467,9 +468,9 @@ flowchart TD
      - Results container rendering `PredictionResultCard` (`WEB-02`), `HighlightedArticleView` (`WEB-03`), and `FeedbackWidget` (`WEB-04`).
 
 #### Acceptance Criteria
-- [ ] Pasting a news URL or article text in the browser sends a live request to FastAPI and renders verdict, confidence percentage, highlighted words, and feedback controls.
-- [ ] Network failures, timeouts, and backend `400`/`422`/`502`/`503` errors display clear, non-crashing UI error banners.
-- [ ] `npm run build` (`tsc -b && vite build`) and `npm run lint` (`oxlint`) pass with zero errors.
+- [x] Pasting a news URL or article text in the browser sends a live request to FastAPI and renders verdict, confidence percentage, highlighted words, and feedback controls.
+- [x] Network failures, timeouts, and backend `400`/`422`/`502`/`503` errors display clear, non-crashing UI error banners.
+- [x] `npm run build` (`tsc -b && vite build`) and `npm run lint` (`oxlint`) pass with zero errors.
 
 ---
 
