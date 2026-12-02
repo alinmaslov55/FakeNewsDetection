@@ -5,7 +5,12 @@ import { HighlightedArticleView } from './components/HighlightedArticleView'
 import { NewsInputForm } from './components/NewsInputForm'
 import { PredictionResultCard } from './components/PredictionResultCard'
 import { ApiError, analyzeNews, checkHealth, submitFeedback } from './services/api'
-import type { FeedbackRequest, PredictionRequest, PredictionResponse } from './types'
+import type {
+  FeedbackRequest,
+  HealthResponse,
+  PredictionRequest,
+  PredictionResponse,
+} from './types'
 
 interface PredictionState {
   id: number
@@ -14,6 +19,13 @@ interface PredictionState {
 }
 
 type BackendHealthStatus = 'checking' | 'ready' | 'degraded' | 'offline'
+
+function resolveHealthStatus(health: HealthResponse): BackendHealthStatus {
+  if (health.status === 'healthy' && health.model_loaded === false) {
+    return 'degraded'
+  }
+  return health.status === 'healthy' ? 'ready' : 'degraded'
+}
 
 const HEALTH_BADGE_CONFIG: Record<
   BackendHealthStatus,
@@ -53,13 +65,7 @@ export function App() {
   const refreshHealth = useCallback(async (signal?: AbortSignal) => {
     try {
       const health = await checkHealth(signal)
-      if (health.status === 'healthy' && health.model_loaded === false) {
-        setHealthStatus('degraded')
-      } else if (health.status === 'healthy') {
-        setHealthStatus('ready')
-      } else {
-        setHealthStatus('degraded')
-      }
+      setHealthStatus(resolveHealthStatus(health))
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
         return
@@ -72,13 +78,7 @@ export function App() {
     const controller = new AbortController()
     checkHealth(controller.signal)
       .then((health) => {
-        if (health.status === 'healthy' && health.model_loaded === false) {
-          setHealthStatus('degraded')
-        } else if (health.status === 'healthy') {
-          setHealthStatus('ready')
-        } else {
-          setHealthStatus('degraded')
-        }
+        setHealthStatus(resolveHealthStatus(health))
       })
       .catch((err) => {
         if (err instanceof DOMException && err.name === 'AbortError') {
